@@ -165,6 +165,7 @@ function formatProduct(product) {
         ? product.maxValue
         : (product.reorderQty ?? null),
     imageUrl: product.imageUrl ?? '',
+    sortOrder: product.sortOrder ?? 0,
     status: product.status ?? 'Active',
     isActive: product.status === 'Active',
     uomConversions,
