@@ -21,6 +21,7 @@ const productSchema = z.object({
   minValue: z.coerce.number().optional().nullable(),
   maxValue: z.coerce.number().optional().nullable(),
   imageUrl: z.string().trim().optional().or(z.literal('')),
+  sortOrder: z.coerce.number().int('Sort must be a whole number').min(0, 'Sort must be 0 or more'),
   isActive: z.boolean().default(true),
 })
 
@@ -930,6 +931,7 @@ function ProductForm({
       minValue: null,
       maxValue: null,
       imageUrl: '',
+      sortOrder: 0,
       isActive: true,
     },
   })
@@ -952,6 +954,7 @@ function ProductForm({
         minValue: product.minValue,
         maxValue: product.maxValue,
         imageUrl: product.imageUrl || '',
+        sortOrder: product.sortOrder ?? 0,
         isActive: product.isActive,
       })
     } else {
@@ -966,6 +969,7 @@ function ProductForm({
         minValue: null,
         maxValue: null,
         imageUrl: '',
+        sortOrder: 0,
         isActive: true,
       })
     }
@@ -1058,6 +1062,7 @@ function ProductForm({
             : null,
         description: null,
         imageUrl: values.imageUrl?.trim() || null,
+        sortOrder: Number(values.sortOrder) || 0,
       }
 
       let savedProduct
@@ -1096,6 +1101,7 @@ function ProductForm({
           minValue: null,
           maxValue: null,
           imageUrl: '',
+          sortOrder: 0,
           isActive: true,
         })
         setNewUomConversions([])
@@ -1555,6 +1561,26 @@ function ProductForm({
             </p>
           )}
         </div>
+
+        <div>
+          <label className="form-label" style={{ fontSize: 10 }}>
+            SORT
+          </label>
+          <input
+            type="number"
+            step="1"
+            min="0"
+            {...register('sortOrder')}
+            className="form-input w-full mono"
+            placeholder="0"
+            style={{ background: 'rgba(0,0,0,0.15)', height: 38 }}
+          />
+          {errors.sortOrder && (
+            <p style={{ color: 'var(--color-danger)', fontSize: 11, marginTop: 4 }}>
+              {errors.sortOrder.message}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* UOM Conversions section */}
@@ -1676,7 +1702,7 @@ export default function Product() {
         search: search.trim() || undefined,
         categoryId: selectedCategory ? selectedCategory.id : undefined,
         status: activeFilter,
-        sortBy: 'createdAt',
+        sortBy: 'sortOrder',
         sortDir: 'asc',
       })
       const listItems = result.items || []
@@ -2033,6 +2059,7 @@ export default function Product() {
                       <th>Conversions</th>
                       <th>MIN QTY</th>
                       <th>MAX QTY</th>
+                      <th>Sort</th>
                       <th>Status</th>
                       {canManageProducts ? <th style={{ textAlign: 'right' }}>Actions</th> : null}
                     </tr>
@@ -2136,6 +2163,14 @@ export default function Product() {
                             style={{ color: 'var(--color-text-primary)' }}
                           >
                             {p.maxValue !== null && p.maxValue !== undefined ? p.maxValue : '—'}
+                          </td>
+
+                          {/* Sort Order */}
+                          <td
+                            className="text-sm mono"
+                            style={{ color: 'var(--color-text-primary)' }}
+                          >
+                            {p.sortOrder ?? 0}
                           </td>
 
                           {/* Status */}
