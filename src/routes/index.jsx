@@ -78,6 +78,7 @@ import VehicleLoadingSalesReportPage from '@pages/inventory/VehicleLoading/Vehic
 import VehicleUnloadingListPage from '@pages/inventory/VehicleUnloading/VehicleUnloadingListPage'
 import VehicleUnloadingCreatePage from '@pages/inventory/VehicleUnloading/VehicleUnloadingCreatePage'
 import VehicleUnloadingDetailPage from '@pages/inventory/VehicleUnloading/VehicleUnloadingDetailPage'
+import LorryStockHistoryPage from '@pages/inventory/LorryStockHistoryPage'
 import OpeningStockPage from '@pages/inventory/OpeningStock/OpeningStockPage'
 import StockOverviewPage from '@pages/inventory/Stock/StockOverviewPage'
 import StockBatchesDetailPage from '@pages/inventory/Stock/StockBatchesPage'
@@ -310,6 +311,13 @@ export const router = createBrowserRouter([
         path: 'inventory/vehicle-unloadings/:id',
         element: requirePermission(
           <VehicleUnloadingDetailPage />,
+          PERMISSIONS.inventory.vehicleUnload
+        ),
+      },
+      {
+        path: 'inventory/lorry-stock-history',
+        element: requirePermission(
+          <LorryStockHistoryPage />,
           PERMISSIONS.inventory.vehicleUnload
         ),
       },

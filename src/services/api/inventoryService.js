@@ -675,6 +675,10 @@ export const inventoryService = {
     })
     return getValue(response, 'Unable to update unloading line.')
   },
+  async setVehicleUnloadingCollector(id, collectorId) {
+    const response = await api.put(`/api/v1/inventory/vehicle-unloadings/${id}/collector`, { collectorId })
+    return getValue(response, 'Unable to set collector.')
+  },
 
   async getLastBatchCost(productId) {
     const response = await api.get(`/api/v1/inventory/stock/last-cost/${productId}`)

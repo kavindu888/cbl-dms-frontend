@@ -259,6 +259,18 @@ export function useCancelVehicleUnloading() {
   })
 }
 
+export function useSetVehicleUnloadingCollector(id) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (collectorId) => inventoryService.setVehicleUnloadingCollector(id, collectorId),
+    onSuccess: () => {
+      toast.success('Collector updated.')
+      invalidateMovement(queryClient, unloadingListKey, unloadingDetailKey, id)
+    },
+    onError: (error) => toast.error(errorMessage(error, 'Unable to set collector.')),
+  })
+}
+
 export function useAdminRemoveAppliedUnloadingLine(id) {
   const queryClient = useQueryClient()
   return useMutation({

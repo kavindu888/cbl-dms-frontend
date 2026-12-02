@@ -8,10 +8,12 @@ import {
   useApplyVehicleUnloading,
   useCreateVehicleLoading,
   useCreateVehicleUnloading,
+  useSetVehicleUnloadingCollector,
   useVehicleLoading,
   useVehicleUnloading,
   useVehicles,
 } from '@/hooks/useVehicle'
+import { useCollectors } from '@/hooks/useCollections'
 import { inventoryService } from '@/services/api/inventoryService'
 import { masterService } from '@/services/api/masterService'
 import { formatDate } from '@/utils/formatDate'
@@ -53,6 +55,8 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
   const createUnloading = useCreateVehicleUnloading()
   const applyLoading = useApplyVehicleLoading()
   const applyUnloading = useApplyVehicleUnloading()
+  const setCollector = useSetVehicleUnloadingCollector(routeDraftId)
+  const { data: collectors = [] } = useCollectors()
 
   const [vehicleId, setVehicleId] = useState('')
   const [vehicleLoadingId, setVehicleLoadingId] = useState('')
@@ -64,6 +68,7 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
   const [deliveryRunId, setDeliveryRunId] = useState('')
   const [loadingDate, setLoadingDate] = useState(todayInputValue())
   const [unloadingDate, setUnloadingDate] = useState(todayInputValue())
+  const [collectorId, setCollectorId] = useState('')
   const [notes, setNotes] = useState('')
   const [draftId, setDraftId] = useState(routeDraftId || '')
   const [lines, setLines] = useState([])
@@ -91,6 +96,9 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
   const [allActiveBatches, setAllActiveBatches] = useState([])
   const [isLoadingAllBatches, setIsLoadingAllBatches] = useState(false)
   const [selectedRemainingIds, setSelectedRemainingIds] = useState(() => new Set())
+  // Physical-count overrides keyed by batch id: lets the user enter what was actually counted off
+  // the vehicle when it differs from the system's expected (sellable) qty — see handleBulkAddRemaining.
+  const [remainingQtyOverrides, setRemainingQtyOverrides] = useState({})
   const [isBulkAdding, setIsBulkAdding] = useState(false)
   const [expandedRemainingGroups, setExpandedRemainingGroups] = useState(() => new Set())
   // Per-product loaded/sold/remaining for the selected loading, so an admin unloading "from this
@@ -128,6 +136,7 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
         setVehicleId(movement.vehicleLocationId || '')
       }
       setUnloadingDate(String(movement.unloadingDate || '').slice(0, 10) || todayInputValue())
+      setCollectorId(movement.collectorId || '')
     } else {
       setVehicleId(movement.vehicleLocationId || '')
       setDeliveryRunId(movement.deliveryRunId || '')
@@ -144,6 +153,8 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
         productSku: line.productSku,
         sourceBatchNo: line.sourceBatchNo,
         qtySmallest: line.qtySmallest,
+        expectedQtySmallest: line.expectedQtySmallest,
+        qtyOverrideReason: line.qtyOverrideReason,
         unitCostSmallest: line.unitCostSmallest,
         mrp: line.mrp,
         unloadingType: line.unloadingType,
@@ -798,6 +809,7 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
           vehicleLocationId: unloadMode === 'general' ? vehicleId : null,
           unloadingDate: `${unloadingDate}T00:00:00Z`,
           notes: notes.trim() || null,
+          collectorId: collectorId || null,
         })
       : await createLoading.mutateAsync({
           vehicleLocationId: vehicleId,
@@ -944,9 +956,19 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
 
       for (const batch of itemsToAdd) {
         // Sellable, not full available — a batch that's partly reserved for a pending sales order
-        // must not have that reserved portion swept up in a bulk unload.
-        const requestedQty = getQtyFree(batch)
+        // must not have that reserved portion swept up in a bulk unload. The override (if the user
+        // edited it) is the ACTUAL physical qty found on the vehicle; a reason is required whenever
+        // it differs from the expected sellable qty — see AddVehicleUnloadingLineCommandHandler.
+        const expectedQty = getQtyFree(batch)
+        const override = remainingQtyOverrides[batch.id]
+        const requestedQty = override?.qty !== undefined && override.qty !== '' ? Number(override.qty) : expectedQty
         if (requestedQty <= 0) continue
+        const qtyOverrideReason = override?.reason?.trim() || null
+        if (requestedQty !== expectedQty && !qtyOverrideReason) {
+          toast.error(`Enter a reason for ${batch.productName} — physical qty differs from system qty.`)
+          failed += 1
+          continue
+        }
 
         try {
           const payload = {
@@ -956,6 +978,7 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
             qtySmallest: requestedQty,
             unloadingType: 1,
             returnReason: null,
+            qtyOverrideReason,
           }
           const result = await inventoryService.addVehicleUnloadingLine(id, payload)
           const lineId = resultId(result) || `${batch.id}-${Date.now()}`
@@ -966,6 +989,8 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
             productSku: batch.productSku,
             sourceBatchNo: batch.batchNo,
             qtySmallest: requestedQty,
+            expectedQtySmallest: expectedQty,
+            qtyOverrideReason,
             unitCostSmallest: getUnitCost(batch),
             mrp: getMrp(batch),
             unloadingType: 1,
@@ -983,6 +1008,7 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
         invalidateMovementQueries(id)
       }
       setSelectedRemainingIds(new Set())
+      setRemainingQtyOverrides({})
       setBatchRefreshToken((token) => token + 1)
 
       if (succeeded && !failed) {
@@ -1256,6 +1282,25 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
                       onChange={(event) => setUnloadingDate(event.target.value)}
                     />
                   </label>
+                  <label>
+                    <span className="form-label">Collector</span>
+                    <select
+                      className="form-input"
+                      value={collectorId}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setCollectorId(value)
+                        if (draftId) setCollector.mutate(value || null)
+                      }}
+                    >
+                      <option value="">Select collector...</option>
+                      {collectors.map((collector) => (
+                        <option key={collector.id} value={collector.id}>
+                          {collector.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </>
               )}
               <label>
@@ -1323,6 +1368,8 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
                       <th>Batch No</th>
                       <th className="text-right">Available Qty</th>
                       <th className="text-right">Reserved Qty</th>
+                      <th className="text-right">Actual Qty</th>
+                      <th>Reason (if different)</th>
                       <th className="text-right">Unit Cost</th>
                       <th className="text-right">MRP</th>
                     </tr>
@@ -1330,7 +1377,7 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
                   <tbody>
                     {!vehicleId ? (
                       <tr>
-                        <td colSpan={7}>
+                        <td colSpan={9}>
                           {unloadMode === 'general'
                             ? 'Select a vehicle first.'
                             : 'Select an applied loading first.'}
@@ -1338,12 +1385,22 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
                       </tr>
                     ) : isLoadingAllBatches ? (
                       <tr>
-                        <td colSpan={7}>Loading vehicle stock...</td>
+                        <td colSpan={9}>Loading vehicle stock...</td>
                       </tr>
                     ) : groupedRemainingItems.length ? (
                       groupedRemainingItems.map((item) => {
                         const groupIds = item._mergedBatchIds || [item.id]
                         const isChecked = groupIds.every((id) => selectedRemainingIds.has(id))
+                        // Qty can only be overridden per real batch — a merged row stands for several
+                        // batches at once, so editing it would be ambiguous about which batch gets what.
+                        const canOverride = groupIds.length === 1
+                        const expectedQty = getQtyFree(item)
+                        const override = canOverride ? remainingQtyOverrides[item.id] : undefined
+                        const actualQtyValue = override?.qty !== undefined ? override.qty : ''
+                        const hasOverride =
+                          canOverride &&
+                          actualQtyValue !== '' &&
+                          Number(actualQtyValue) !== expectedQty
                         return (
                         <tr
                           key={item.id}
@@ -1435,6 +1492,46 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
                           >
                             {formatNumber(getQtyReserved(item))}
                           </td>
+                          <td className="text-right">
+                            {canOverride ? (
+                              <input
+                                className="form-input"
+                                type="number"
+                                step="0.0001"
+                                placeholder={formatNumber(expectedQty)}
+                                value={actualQtyValue}
+                                onChange={(event) => {
+                                  const value = event.target.value
+                                  setRemainingQtyOverrides((current) => ({
+                                    ...current,
+                                    [item.id]: { ...current[item.id], qty: value },
+                                  }))
+                                }}
+                                style={{ width: 90, textAlign: 'right' }}
+                              />
+                            ) : (
+                              <span title="Expand this group to override an individual batch's qty">
+                                {formatNumber(expectedQty)}
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {canOverride && hasOverride ? (
+                              <input
+                                className="form-input"
+                                value={remainingQtyOverrides[item.id]?.reason || ''}
+                                placeholder="Why does it differ?"
+                                onChange={(event) => {
+                                  const value = event.target.value
+                                  setRemainingQtyOverrides((current) => ({
+                                    ...current,
+                                    [item.id]: { ...current[item.id], reason: value },
+                                  }))
+                                }}
+                                style={{ minWidth: 140 }}
+                              />
+                            ) : null}
+                          </td>
                           <td className="mono text-right">{formatLKR(getUnitCost(item))}</td>
                           <td className="mono text-right">{formatLKR(getMrp(item))}</td>
                         </tr>
@@ -1442,7 +1539,7 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={7}>
+                        <td colSpan={9}>
                           Nothing left in this vehicle for this loading — everything has already
                           been unloaded or added below.
                         </td>
@@ -1931,7 +2028,17 @@ export default function VehicleMovementCreatePage({ kind, basePath }) {
                             </span>
                           ) : null}
                         </td>
-                        <td className="mono text-right">{formatNumber(line.qtySmallest)}</td>
+                        <td className="mono text-right">
+                          {formatNumber(line.qtySmallest)}
+                          {line.qtyOverrideReason ? (
+                            <div
+                              style={{ color: 'var(--color-amber)', fontSize: 10, fontWeight: 700, marginTop: 2 }}
+                              title={`System expected ${formatNumber(line.expectedQtySmallest)} — ${line.qtyOverrideReason}`}
+                            >
+                              expected {formatNumber(line.expectedQtySmallest)}
+                            </div>
+                          ) : null}
+                        </td>
                         <td className="mono text-right">{formatLKR(line.unitCostSmallest)}</td>
                         <td
                           className="mono text-right"

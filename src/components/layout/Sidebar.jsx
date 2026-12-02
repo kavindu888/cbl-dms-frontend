@@ -32,6 +32,7 @@ import {
   // Store,
   Tags,
   Truck,
+  History,
   TrendingUp,
   Route,
   Landmark,
@@ -372,6 +373,12 @@ const navGroups = [
         label: 'Vehicle Unloading',
         to: '/inventory/vehicle-unloadings',
         icon: PackageOpen,
+        permissions: PERMISSIONS.inventory.vehicleUnload,
+      },
+      {
+        label: 'Lorry Stock History',
+        to: '/inventory/lorry-stock-history',
+        icon: History,
         permissions: PERMISSIONS.inventory.vehicleUnload,
       },
       {

@@ -29,6 +29,7 @@ import {
   useRestoreVehicleLoadingStock,
   useVehicles,
 } from '@/hooks/useVehicle'
+import { useCollectors } from '@/hooks/useCollections'
 import { inventoryService } from '@/services/api/inventoryService'
 import { masterService } from '@/services/api/masterService'
 import { salesService } from '@/services/api/salesService'
@@ -446,6 +447,7 @@ export default function VehicleMovementDetailPage({
   const addAppliedLoadingLine = useAdminAddAppliedLoadingLine(id)
   const autoRepairLoadingLines = useAutoRepairVehicleLoadingLines(id)
   const restoreLoadingStock = useRestoreVehicleLoadingStock(id)
+  const { data: collectors = [] } = useCollectors()
   const [deliveryRuns, setDeliveryRuns] = useState([])
   const [productById, setProductById] = useState({})
   const [categoryDiscountByCategoryId, setCategoryDiscountByCategoryId] = useState({})
@@ -884,6 +886,9 @@ export default function VehicleMovementDetailPage({
   const deliveryRunLabel = deliveryRun
     ? `${deliveryRun.code} - ${deliveryRun.name}`
     : movement.deliveryRunId || 'Not assigned'
+  const collectorLabel = movement.collectorId
+    ? collectors.find((c) => c.id === movement.collectorId)?.name || movement.collectorId
+    : 'Not assigned'
   const isDraft = status === 'Draft'
   const actionPending =
     applyMovement.isPending || cancelMovement.isPending || autoRepairLoadingLines.isPending
@@ -1154,6 +1159,7 @@ export default function VehicleMovementDetailPage({
             />
           ) : null}
           <InfoTile label="Delivery Run" value={deliveryRunLabel} />
+          {isUnloading ? <InfoTile label="Collector" value={collectorLabel} /> : null}
           <InfoTile label={`${kind} Date`} value={formatDateTime(movementDate)} mono />
           <InfoTile
             label="Created By"
@@ -1449,6 +1455,14 @@ export default function VehicleMovementDetailPage({
                         ) : (
                           formatNumber(qty)
                         )}
+                        {isUnloading && line.qtyOverrideReason ? (
+                          <div
+                            style={{ color: 'var(--color-amber)', fontSize: 10, fontWeight: 700, marginTop: 2 }}
+                            title={line.qtyOverrideReason}
+                          >
+                            system expected {formatNumber(line.expectedQtySmallest)}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="mono" style={{ textAlign: 'right' }}>
                         {formatLKR(unitCost)}
