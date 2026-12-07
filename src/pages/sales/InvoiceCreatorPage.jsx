@@ -11,6 +11,7 @@ import { DISCOUNT_POLICY } from '@/constants/discountPolicy'
 import { formatDate } from '@/utils'
 import { INVOICE_SERIAL_MESSAGE, isValidInvoiceSerialNumber, normalizeInvoiceSerialNumber } from '@/utils/invoiceSerialNumber'
 import SimplePagination from '@components/ui/SimplePagination'
+import { filterActiveLoadingsForRun, toInputDate } from './vehicleLoadingUtils'
 import {
   toNumber,
   getReturnDiscountPercent,
@@ -143,18 +144,6 @@ function todayInputDate() {
 
 function toCalendarDateTimeOffset(dateValue) {
   return `${dateValue || todayInputDate()}T00:00:00.000Z`
-}
-
-function toInputDate(value) {
-  if (!value) return ''
-  const text = String(value)
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
-  const date = new Date(text)
-  if (Number.isNaN(date.getTime())) return ''
-  // Stored timestamps are UTC instants for Colombo (UTC+5:30) midnight, so shift
-  // back into Colombo local time before reading off the calendar date.
-  const colomboMs = date.getTime() + 5.5 * 60 * 60 * 1000
-  return new Date(colomboMs).toISOString().slice(0, 10)
 }
 
 function returnReasonValue(value) {
@@ -1094,15 +1083,11 @@ export default function InvoiceCreatorPage() {
     }
 
     const appliedLoadings = await inventoryService.listVehicleLoadings({ status: 2 })
-    const matchingLoadings = appliedLoadings.filter(
-      (loading) =>
-        loading.deliveryRunId === deliveryRunId &&
-        toInputDate(loading.loadingDate) === invoiceDate
-    )
+    const matchingLoadings = filterActiveLoadingsForRun(appliedLoadings, deliveryRunId, invoiceDate)
 
     if (matchingLoadings.length === 0) {
       throw new Error(
-        `No applied vehicle loading found for ${deliveryRunName || 'this delivery run'} on ${invoiceDate}.`
+        `No active (not yet unloaded) vehicle loading found for ${deliveryRunName || 'this delivery run'} on ${invoiceDate}.`
       )
     }
 
@@ -1134,10 +1119,7 @@ export default function InvoiceCreatorPage() {
       .listVehicleLoadings({ status: 2 })
       .then((appliedLoadings) => {
         if (!active) return
-        const matchingLoadings = (appliedLoadings || []).filter(
-          (loading) =>
-            loading.deliveryRunId === deliveryRunId && toInputDate(loading.loadingDate) === invoiceDate
-        )
+        const matchingLoadings = filterActiveLoadingsForRun(appliedLoadings, deliveryRunId, invoiceDate)
         const vehicleLocationIds = Array.from(
           new Set(matchingLoadings.map((loading) => loading.vehicleLocationId).filter(Boolean))
         )
@@ -1148,7 +1130,7 @@ export default function InvoiceCreatorPage() {
           setResolvedVehicleLocationId(null)
           setVehicleStockNote(
             vehicleLocationIds.length === 0
-              ? `No applied vehicle loading found for ${deliveryRunName || 'this delivery run'} on ${invoiceDate} yet.`
+              ? `No active (not yet unloaded) vehicle loading found for ${deliveryRunName || 'this delivery run'} on ${invoiceDate} yet.`
               : `Multiple vehicles are loaded for ${deliveryRunName || 'this delivery run'} on ${invoiceDate} — showing main stock until this is resolved.`
           )
         }
