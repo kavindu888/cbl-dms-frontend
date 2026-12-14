@@ -26,6 +26,8 @@ import {
   useAdminUpdateAppliedLoadingLineQty,
   useAdminUpdateAppliedUnloadingLineQty,
   useAutoRepairVehicleLoadingLines,
+  useRemoveVehicleLoadingLine,
+  useRemoveVehicleUnloadingLine,
   useRestoreVehicleLoadingStock,
   useVehicles,
 } from '@/hooks/useVehicle'
@@ -447,6 +449,8 @@ export default function VehicleMovementDetailPage({
   const addAppliedLoadingLine = useAdminAddAppliedLoadingLine(id)
   const autoRepairLoadingLines = useAutoRepairVehicleLoadingLines(id)
   const restoreLoadingStock = useRestoreVehicleLoadingStock(id)
+  const removeDraftUnloadingLine = useRemoveVehicleUnloadingLine(id)
+  const removeDraftLoadingLine = useRemoveVehicleLoadingLine(id)
   const { data: collectors = [] } = useCollectors()
   const [deliveryRuns, setDeliveryRuns] = useState([])
   const [productById, setProductById] = useState({})
@@ -471,10 +475,27 @@ export default function VehicleMovementDetailPage({
   const status = movementStatusLabel(movement?.status)
   const isUnloading = kind === 'Unloading'
   const showAdminLineControls = status === 'Applied' && canManageVehicles
+  // Draft lines haven't moved any stock yet, so removing one is low-risk (unlike an Applied line,
+  // which needs its stock movement reversed) — this unblocks the common case where a draft sat
+  // around long enough that one product's expected vehicle stock no longer matches reality (sold
+  // off, corrected elsewhere, etc.), without forcing the whole movement to be discarded.
+  const showDraftLineControls = status === 'Draft' && canManageVehicles
+  const removeDraftLine = isUnloading ? removeDraftUnloadingLine : removeDraftLoadingLine
   const removeAppliedLine = isUnloading ? removeAppliedUnloadingLine : removeAppliedLoadingLine
   const updateAppliedLineQty = isUnloading ? updateAppliedUnloadingLineQty : updateAppliedLoadingLineQty
   const adminLineActionPending =
-    removeAppliedLine.isPending || updateAppliedLineQty.isPending || addAppliedLoadingLine.isPending
+    removeAppliedLine.isPending || updateAppliedLineQty.isPending || addAppliedLoadingLine.isPending ||
+    removeDraftLine.isPending
+
+  async function deleteDraftLine(lineId) {
+    if (!window.confirm('Remove this line from the draft? No stock has moved yet, so this is safe — you can re-add it later if needed.'))
+      return
+    try {
+      await removeDraftLine.mutateAsync(lineId)
+    } catch {
+      /* The mutation hook displays the API error. */
+    }
+  }
 
   function startEditingLine(line) {
     setEditingLineId(line.id)
@@ -1309,7 +1330,7 @@ export default function VehicleMovementDetailPage({
           <div className="responsive-table-shell" style={{ overflowX: 'auto' }}>
             <table
               className="data-table master-table-compact"
-              style={{ minWidth: showAdminLineControls ? 1030 : 900, width: '100%' }}
+              style={{ minWidth: showAdminLineControls || showDraftLineControls ? 1030 : 900, width: '100%' }}
             >
               <thead>
                 <tr>
@@ -1320,7 +1341,7 @@ export default function VehicleMovementDetailPage({
                   <th style={{ textAlign: 'right' }}>Selling Price</th>
                   <th style={{ textAlign: 'right' }}>MRP</th>
                   <th style={{ textAlign: 'right' }}>Selling Value</th>
-                  {showAdminLineControls ? <th style={{ textAlign: 'right' }}>Actions</th> : null}
+                  {showAdminLineControls || showDraftLineControls ? <th style={{ textAlign: 'right' }}>Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -1485,7 +1506,26 @@ export default function VehicleMovementDetailPage({
                       <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
                         {formatLKR(sellingValue)}
                       </td>
-                      {showAdminLineControls ? (
+                      {showDraftLineControls ? (
+                        <td style={{ textAlign: 'right' }}>
+                          {line._mergedCount > 1 ? (
+                            <span style={{ fontSize: 11, color: 'var(--color-text-dim)' }}>
+                              Expand to edit
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label="Remove line"
+                              className="button-secondary"
+                              disabled={adminLineActionPending}
+                              onClick={() => deleteDraftLine(line.id)}
+                              style={{ color: 'var(--color-danger)', height: 28, padding: '0 8px' }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </td>
+                      ) : showAdminLineControls ? (
                         <td style={{ textAlign: 'right' }}>
                           {line._mergedCount > 1 ? (
                             <span style={{ fontSize: 11, color: 'var(--color-text-dim)' }}>
@@ -1542,7 +1582,7 @@ export default function VehicleMovementDetailPage({
                     {auditProductId === line.productId ? (
                       <tr>
                         <td
-                          colSpan={showAdminLineControls ? 7 : 6}
+                          colSpan={showAdminLineControls || showDraftLineControls ? 7 : 6}
                           style={{ padding: 0, background: 'var(--color-bg-surface)' }}
                         >
                           <div
@@ -1662,7 +1702,7 @@ export default function VehicleMovementDetailPage({
                 {!filteredLines.length ? (
                   <tr>
                     <td
-                      colSpan={showAdminLineControls ? 7 : 6}
+                      colSpan={showAdminLineControls || showDraftLineControls ? 7 : 6}
                       style={{ color: 'var(--color-text-muted)', padding: 24, textAlign: 'center' }}
                     >
                       No stock lines match &ldquo;{lineSearch.trim()}&rdquo;.
