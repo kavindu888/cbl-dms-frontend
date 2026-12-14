@@ -864,7 +864,8 @@ export default function VehicleMovementDetailPage({
   async function handleAutoFixDraft() {
     if (
       !window.confirm(
-        "Check every line against the vehicle's current stock, and automatically shrink or remove any line that no longer has enough? This only touches lines that are short — everything else in the draft is left as-is."
+        "Check every line against the vehicle's current stock, and automatically shrink or drop any line that no longer has enough? This only touches lines that are short — everything else in the draft is left as-is.",
+        { tone: 'info', title: 'Check & Fix Stock Shortfalls', confirmLabel: 'Check & Fix' }
       )
     )
       return
