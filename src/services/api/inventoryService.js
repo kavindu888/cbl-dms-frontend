@@ -679,6 +679,14 @@ export const inventoryService = {
     const response = await api.put(`/api/v1/inventory/vehicle-unloadings/${id}/collector`, { collectorId })
     return getValue(response, 'Unable to set collector.')
   },
+  async checkVehicleUnloadingStock(id) {
+    const response = await getOnce(`/api/v1/inventory/vehicle-unloadings/${id}/stock-check`)
+    return getValue(response, 'Unable to check vehicle unloading stock.')
+  },
+  async autoFixVehicleUnloadingDraft(id) {
+    const response = await api.post(`/api/v1/inventory/vehicle-unloadings/${id}/auto-fix-draft`)
+    return getValue(response, 'Unable to auto-fix vehicle unloading draft.')
+  },
 
   async getLastBatchCost(productId) {
     const response = await api.get(`/api/v1/inventory/stock/last-cost/${productId}`)

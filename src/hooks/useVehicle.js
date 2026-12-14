@@ -295,3 +295,22 @@ export function useAdminUpdateAppliedUnloadingLineQty(id) {
     onError: (error) => toast.error(errorMessage(error, 'Unable to update this line.')),
   })
 }
+
+export function useCheckVehicleUnloadingStock(id) {
+  return useMutation({
+    mutationFn: () => inventoryService.checkVehicleUnloadingStock(id),
+    onError: (error) => toast.error(errorMessage(error, 'Unable to check stock for this draft.')),
+  })
+}
+
+export function useAutoFixVehicleUnloadingDraft(id) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => inventoryService.autoFixVehicleUnloadingDraft(id),
+    onSuccess: () => {
+      toast.success('Draft lines checked and fixed against current vehicle stock.')
+      invalidateMovement(queryClient, unloadingListKey, unloadingDetailKey, id)
+    },
+    onError: (error) => toast.error(errorMessage(error, 'Unable to auto-fix this draft.')),
+  })
+}

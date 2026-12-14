@@ -25,6 +25,7 @@ import {
   useAdminRemoveAppliedUnloadingLine,
   useAdminUpdateAppliedLoadingLineQty,
   useAdminUpdateAppliedUnloadingLineQty,
+  useAutoFixVehicleUnloadingDraft,
   useAutoRepairVehicleLoadingLines,
   useRemoveVehicleLoadingLine,
   useRemoveVehicleUnloadingLine,
@@ -451,6 +452,7 @@ export default function VehicleMovementDetailPage({
   const restoreLoadingStock = useRestoreVehicleLoadingStock(id)
   const removeDraftUnloadingLine = useRemoveVehicleUnloadingLine(id)
   const removeDraftLoadingLine = useRemoveVehicleLoadingLine(id)
+  const autoFixUnloadingDraft = useAutoFixVehicleUnloadingDraft(id)
   const { data: collectors = [] } = useCollectors()
   const [deliveryRuns, setDeliveryRuns] = useState([])
   const [productById, setProductById] = useState({})
@@ -859,6 +861,33 @@ export default function VehicleMovementDetailPage({
     }
   }
 
+  async function handleAutoFixDraft() {
+    if (
+      !window.confirm(
+        "Check every line against the vehicle's current stock, and automatically shrink or remove any line that no longer has enough? This only touches lines that are short — everything else in the draft is left as-is."
+      )
+    )
+      return
+    try {
+      const result = await autoFixUnloadingDraft.mutateAsync()
+      const changed = (result || []).filter((l) => l.action !== 'Ok')
+      if (changed.length) {
+        const summary = changed
+          .map((l) =>
+            l.action === 'Removed'
+              ? `${l.productSku}: removed (vehicle has 0 available)`
+              : `${l.productSku}: reduced from ${l.requestedQty} to ${l.availableQty}`
+          )
+          .join('\n')
+        window.alert(`Fixed ${changed.length} line(s):\n\n${summary}\n\nYou can now try Apply again.`)
+      } else {
+        window.alert("All lines already match the vehicle's current stock — nothing to fix.")
+      }
+    } catch {
+      /* The mutation hook displays the API error. */
+    }
+  }
+
   async function handleRestoreStock() {
     if (
       !window.confirm(
@@ -912,7 +941,10 @@ export default function VehicleMovementDetailPage({
     : 'Not assigned'
   const isDraft = status === 'Draft'
   const actionPending =
-    applyMovement.isPending || cancelMovement.isPending || autoRepairLoadingLines.isPending
+    applyMovement.isPending ||
+    cancelMovement.isPending ||
+    autoRepairLoadingLines.isPending ||
+    autoFixUnloadingDraft.isPending
   const totalQty = (movement.lines || []).reduce(
     (sum, line) => sum + Number(line.qtySmallest || 0),
     0
@@ -977,6 +1009,18 @@ export default function VehicleMovementDetailPage({
                   style={{ height: 38, padding: '0 16px' }}
                 >
                   <Wrench size={16} /> Auto-repair Lines
+                </button>
+              ) : null}
+              {isUnloading && canManageVehicles ? (
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={actionPending || !movement.lines?.length}
+                  onClick={handleAutoFixDraft}
+                  title="Check every line against the vehicle's current stock and automatically shrink or remove any line that's gone short — useful when Apply fails with Insufficient stock."
+                  style={{ height: 38, padding: '0 16px' }}
+                >
+                  <Wrench size={16} /> Check &amp; Fix Stock Shortfalls
                 </button>
               ) : null}
               <button
