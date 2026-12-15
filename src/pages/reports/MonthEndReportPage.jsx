@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useMonthEndReport } from '@/hooks/useReports'
 import { downloadExcel, openPdfInNewTab } from '@/utils/fileDownload'
+import { formatDateTimeSLST } from '@/utils/formatDate'
 
 const amountFormatter = new Intl.NumberFormat('en-LK', {
   minimumFractionDigits: 2,
@@ -25,16 +26,6 @@ function currentColomboMonthRange() {
   const month = Number(parts.find((part) => part.type === 'month')?.value)
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
   return { dateFrom: `${year}-${String(month).padStart(2, '0')}-01`, dateTo: `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}` }
-}
-
-function formatColomboDateTime(value) {
-  if (!value) return ''
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Colombo',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    hour12: false,
-  }).format(new Date(value))
 }
 
 function read(row, camelKey) {
@@ -112,7 +103,7 @@ export default function MonthEndReportPage() {
   const matrixRows = matrix ? read(matrix, 'rows') || [] : []
   const collectors = summary ? read(summary, 'cashCollectors') || [] : []
   const failedChecks = report ? (read(report, 'checks') || []).filter((check) => !check.passed) : []
-  const stockAsOf = report ? formatColomboDateTime(read(report, 'stockAsOf')) : ''
+  const stockAsOf = report ? formatDateTimeSLST(read(report, 'stockAsOf')) : ''
   const isBusy = reportQuery.isLoading || reportQuery.isFetching
 
   async function handleExportPdf() {

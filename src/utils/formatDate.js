@@ -27,6 +27,12 @@ export function formatShortDateTime(date) {
   return toColomboTime(date)?.format('DD/MM/YYYY HH:mm') || '—'
 }
 
+// Explicitly labelled Sri Lanka Standard Time (UTC+05:30) for report timestamps.
+export function formatDateTimeSLST(date) {
+  const value = toColomboTime(date)
+  return value ? `${value.format('YYYY-MM-DD HH:mm')} SLST` : '—'
+}
+
 export function formatTime(date) {
   return toColomboTime(date)?.format('hh:mm A') || '—'
 }
