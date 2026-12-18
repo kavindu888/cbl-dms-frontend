@@ -53,6 +53,23 @@ import {
   vehicleLabel,
 } from './vehicleMovementUtils'
 
+const OTHER_MOVEMENT_TYPE_LABELS = {
+  GrnReceipt: 'GRN Receipt',
+  SalesIssue: 'Sales Issue',
+  SalesReturn: 'Sales Return',
+  PurchaseReturn: 'Purchase Return',
+  AdjustmentIn: 'Stock Adjustment (in)',
+  AdjustmentOut: 'Stock Adjustment (out)',
+  TransferOut: 'Transfer Out',
+  TransferIn: 'Transfer In',
+  StocktakeAdjust: 'Stocktake Adjustment',
+  VehicleLoad: 'Vehicle Load',
+  VehicleUnload: 'Vehicle Unload',
+}
+function movementTypeLabel(value) {
+  return OTHER_MOVEMENT_TYPE_LABELS[value] || value
+}
+
 function AdminAddLoadingLineModal({ open, onOpenChange, onAdd, isSubmitting }) {
   const [products, setProducts] = useState([])
   const [isLoadingProducts, setIsLoadingProducts] = useState(false)
@@ -737,6 +754,7 @@ export default function VehicleMovementDetailPage({
             qtySold: line.qtySold,
             qtyRemaining: line.qtyRemaining,
             invoices: line.invoices || [],
+            otherMovements: line.otherMovements || [],
           }
         }
         setSalesReportByProductId(byProduct)
@@ -1700,6 +1718,48 @@ export default function VehicleMovementDetailPage({
                                     </div>
                                   )}
                                 </div>
+
+                                {(salesReportByProductId[line.productId]?.otherMovements || []).length ? (
+                                  <div>
+                                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-amber)', marginBottom: 6 }}>
+                                      ⚠ Other stock movements on this batch
+                                    </div>
+                                    <p style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 6 }}>
+                                      This is why Remaining can be less than Loaded minus Sold — something
+                                      besides a sale also moved stock off this batch.
+                                    </p>
+                                    <table className="data-table" style={{ minWidth: 420 }}>
+                                      <thead>
+                                        <tr>
+                                          <th>Movement</th>
+                                          <th>Reference</th>
+                                          <th style={{ textAlign: 'right' }}>Net Qty</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {salesReportByProductId[line.productId].otherMovements.map((m, i) => (
+                                          <tr key={i}>
+                                            <td>{movementTypeLabel(m.movementType)}</td>
+                                            <td className="mono">
+                                              {m.referenceType ? `${m.referenceType} ${m.referenceId}` : '—'}
+                                            </td>
+                                            <td
+                                              className="mono"
+                                              style={{
+                                                textAlign: 'right',
+                                                fontWeight: 700,
+                                                color: m.netQty < 0 ? 'var(--color-amber)' : 'var(--color-teal)',
+                                              }}
+                                            >
+                                              {m.netQty > 0 ? '+' : ''}
+                                              {formatNumber(m.netQty)}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : null}
 
                                 <div>
                                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-muted)', marginBottom: 6 }}>
