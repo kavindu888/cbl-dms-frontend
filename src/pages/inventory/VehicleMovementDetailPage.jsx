@@ -753,6 +753,7 @@ export default function VehicleMovementDetailPage({
           byProduct[line.productId] = {
             qtySold: line.qtySold,
             qtyRemaining: line.qtyRemaining,
+            qtyCorrectedAway: line.qtyCorrectedAway || 0,
             invoices: line.invoices || [],
             otherMovements: line.otherMovements || [],
           }
@@ -1681,12 +1682,24 @@ export default function VehicleMovementDetailPage({
                                     {salesReportLoaded && salesReportByProductId[line.productId] ? (
                                       <span className="mono" style={{ fontSize: 11 }}>
                                         Loaded {formatNumber(qty)} · Sold{' '}
-                                        {formatNumber(salesReportByProductId[line.productId].qtySold)} ·
-                                        Remaining{' '}
+                                        {formatNumber(salesReportByProductId[line.productId].qtySold)}
+                                        {salesReportByProductId[line.productId].qtyCorrectedAway > 0 ? (
+                                          <> · Corrected away{' '}
+                                            {formatNumber(salesReportByProductId[line.productId].qtyCorrectedAway)}
+                                          </>
+                                        ) : null}{' '}
+                                        · Remaining{' '}
                                         {formatNumber(salesReportByProductId[line.productId].qtyRemaining)}
                                       </span>
                                     ) : null}
                                   </div>
+                                  {salesReportByProductId[line.productId]?.qtyCorrectedAway > 0 ? (
+                                    <p style={{ fontSize: 11, color: 'var(--color-amber)', marginBottom: 6 }}>
+                                      ⚠ An invoice below was edited down after it was issued — the
+                                      difference was credited back to a different stock batch, not
+                                      this one, so it's permanently gone from this loading's Remaining.
+                                    </p>
+                                  ) : null}
                                   {!salesReportLoaded ? (
                                     <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
                                       Loading sales data…
@@ -1698,6 +1711,7 @@ export default function VehicleMovementDetailPage({
                                           <th>Invoice</th>
                                           <th>Customer</th>
                                           <th style={{ textAlign: 'right' }}>Qty sold</th>
+                                          <th style={{ textAlign: 'right' }}>Corrected away</th>
                                         </tr>
                                       </thead>
                                       <tbody>
@@ -1707,6 +1721,15 @@ export default function VehicleMovementDetailPage({
                                             <td>{inv.customerName}</td>
                                             <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
                                               {formatNumber(inv.qty)}
+                                            </td>
+                                            <td
+                                              className="mono"
+                                              style={{
+                                                textAlign: 'right',
+                                                color: inv.qtyCorrectedAway > 0 ? 'var(--color-amber)' : 'var(--color-text-dim)',
+                                              }}
+                                            >
+                                              {inv.qtyCorrectedAway > 0 ? formatNumber(inv.qtyCorrectedAway) : '—'}
                                             </td>
                                           </tr>
                                         ))}
